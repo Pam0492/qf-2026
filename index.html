@@ -348,7 +348,8 @@ const mAdd=(m,n)=>mStr(mIdx(m)+n);
 const mNome=m=>`${MESI[mIdx(m)%12]} ${Math.floor(mIdx(m)/12)}`;
 const today=new Date();const OGGI=mStr(today.getFullYear()*12+today.getMonth());
 
-const VERSIONE="3.5 · 1 novembre 2026";
+const VERSIONE="3.6 · 8 dicembre 2026";
+const billMonth=()=>cur===curPeriod()?OGGI:cur;
 const CADENZE={1:"Mensile",2:"Bimestrale",3:"Trimestrale",6:"Semestrale",12:"Annuale",24:"Biennale"};
 const CATEGORIE=["Casa","Utenze","Assicurazioni","Trasporti","Abbonamenti","Salute","Tasse","Famiglia","Altro"];
 const eur=new Intl.NumberFormat("it-IT",{style:"currency",currency:"EUR"});
@@ -520,7 +521,7 @@ function render(){
   const back=tab==="calendario"?`<button type="button" class="back" data-tabgo="voci"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Pianifica</button>`:"";
   view.innerHTML=(tab==="mese"?"":`${back}<div class="titlebar"><h1 class="largetitle">${({spese:"Movimenti",voci:"Pianifica",calendario:"Calendario "+cur.slice(0,4),impostazioni:"Stipendio"})[tab]}</h1>${addLab?`<button class="addbtn" id="addB">${addLab}</button>`:""}</div>`)+({mese:vMese,spese:vSpese,voci:vVoci,calendario:vCal,impostazioni:vImp})[tab]();
   view.querySelectorAll("[data-edit]").forEach(e=>e.onclick=()=>openItem(e.dataset.edit));
-  view.querySelectorAll("[data-bill]").forEach(e=>e.onclick=()=>openBill(e.dataset.bill,cur));
+  view.querySelectorAll("[data-bill]").forEach(e=>e.onclick=()=>openBill(e.dataset.bill,e.dataset.billm||billMonth()));
   const ab=document.getElementById("addB");if(ab)ab.onclick=()=>tab==="voci"?openItem(null):openMove(null);
   view.querySelectorAll("[data-move]").forEach(e=>e.onclick=()=>openMove(e.dataset.move));
   view.querySelectorAll("[data-addto]").forEach(e=>e.onclick=()=>openMove(null,e.dataset.addto));
@@ -733,9 +734,10 @@ function vVoci(){
   const mx=Math.max(1,...six.map(o=>o.v)),avg=six.reduce((a,o)=>a+o.v,0)/6;
   const ev=[];
   const seen=new Set();
-  for(let i=1;i<=3;i++){const m=mAdd(OGGI,i);for(const it of state.items){if(it.kind!=="spesa"||seen.has(it.id))continue;const v=versionAt(it,m);if(!v)continue;const x=calcItem(it,v,m);
-    if(x.c>0&&(v.cadence>1||it.variable||it.rates)){let nota=it.variable?(x.cEst?"Stima: bolletta non ancora arrivata":"Bolletta registrata"):it.rates?`Rata ${Math.floor((mIdx(m)-mIdx(v.anchor))/v.cadence)+1} di ${it.rates}`:CADENZE[v.cadence];ev.push({m,ord:mIdx(m)*100+50,day:"",name:it.name,nota,imp:(x.cEst?"~ ":"")+EU(x.c),plus:false});seen.add(it.id)}}}
-  const nx=mAdd(OGGI,1);if(!state.paid[nx]&&salaryAt(nx)>0){const d=arrival(nx);ev.push({m:nx,ord:mIdx(nx)*100+(+d.slice(8,10)),day:String(+d.slice(8,10)),name:"Stipendio",nota:"Previsto, da confermare quando arriva",imp:"+ "+EU(salaryAt(nx)),plus:true})}
+  for(let i=0;i<=3;i++){const m=mAdd(OGGI,i);for(const it of state.items){if(it.kind!=="spesa"||seen.has(it.id))continue;const v=versionAt(it,m);if(!v)continue;const x=calcItem(it,v,m);
+    if(i===0&&!(it.variable&&x.cEst))continue;
+    if(x.c>0&&(v.cadence>1||it.variable||it.rates)){let nota=it.variable?(x.cEst?(i===0?"Attesa questo mese: tocca per inserire l'importo":"Stima: bolletta non ancora arrivata"):"Bolletta registrata"):it.rates?`Rata ${Math.floor((mIdx(m)-mIdx(v.anchor))/v.cadence)+1} di ${it.rates}`:CADENZE[v.cadence];ev.push({m,ord:mIdx(m)*100+50,day:"",name:it.name,nota,imp:(x.cEst?"~ ":"")+EU(x.c),plus:false,bill:it.variable&&x.cEst?it.id:null});seen.add(it.id)}}}
+  const nx=!state.paid[OGGI]?OGGI:mAdd(OGGI,1);if(!state.paid[nx]&&salaryAt(nx)>0){const d=arrival(nx);ev.push({m:nx,ord:mIdx(nx)*100+(+d.slice(8,10)),day:String(+d.slice(8,10)),name:"Stipendio",nota:"Previsto, da confermare quando arriva",imp:"+ "+EU(salaryAt(nx)),plus:true})}
   ev.sort((a,b)=>a.ord-b.ord);
   const bPlan=c.budgets.reduce((a,b)=>a+b.amt,0);
   const intro=`<section><button type="button" class="btn primary" id="addRic" style="width:100%">+ Aggiungi spesa ricorrente</button>
@@ -754,7 +756,7 @@ function vVoci(){
     <div class="bars" role="img" aria-label="${six.map(o=>`${MESI[mIdx(o.m)%12]} ${EU(o.v)}`).join(", ")}">${six.map(o=>`<div><span class="v">${Math.round(o.v).toLocaleString("it-IT")} €</span><span class="b" style="height:${Math.max(3,Math.round(o.v/mx*110))}px;background:var(${o.v>avg*1.25?"--charge":"--accent"})"></span><span class="n">${MBREVI[mIdx(o.m)%12]}</span></div>`).join("")}</div>
     <p class="pmuted">In arancione i mesi con più addebiti: il fondo scadenze serve a coprirli.</p>
   </section>
-  ${ev.length?`<section><h2 class="h2">In arrivo</h2><ul class="mlist">${ev.slice(0,6).map(e=>`<li><div class="arr"><span class="dt"><b>${e.day||MBREVI[mIdx(e.m)%12]}</b><span>${e.day?MBREVI[mIdx(e.m)%12]:e.m.slice(0,4)}</span></span><span class="mtxt"><b>${esc(e.name)}</b><span>${esc(e.nota)}</span></span><span class="mamt" style="${e.plus?"color:var(--accent)":""}">${e.imp}</span></div></li>`).join("")}</ul></section>`:""}
+  ${ev.length?`<section><h2 class="h2">In arrivo</h2><ul class="mlist">${ev.slice(0,6).map(e=>`<li><${e.bill?`button type="button" class="arr mitem" data-bill="${e.bill}" data-billm="${e.m}" aria-label="${esc(e.name)}, ${esc(e.nota)}"`:'div class="arr"'}><span class="dt"><b>${e.day||MBREVI[mIdx(e.m)%12]}</b><span>${e.day?MBREVI[mIdx(e.m)%12]:e.m.slice(0,4)}</span></span><span class="mtxt"><b>${esc(e.name)}</b><span>${esc(e.nota)}</span></span><span class="mamt" style="${e.plus?"color:var(--accent)":""}">${e.imp}</span></${e.bill?"button":"div"}></li>`).join("")}</ul></section>`:""}
   <section><button type="button" class="btn" data-tabgo="calendario">Vedi il calendario dell'anno</button></section>`;
   const act=state.items.filter(i=>versionAt(i,cur)), off=state.items.filter(i=>!versionAt(i,cur));
   const sp=act.filter(i=>i.kind==="spesa").sort((a,b)=>quota(b,versionAt(b,cur))-quota(a,versionAt(a,cur)));
@@ -965,7 +967,7 @@ function openItem(id,k){
     };
     $("kS").onclick=()=>{kind="spesa";if($("iCat").value==="Investimenti")$("iCat").value="Casa";upd()};$("kB").onclick=()=>{kind="budget";if($("iCat").value==="Investimenti")$("iCat").value="Altro";upd()};$("kR").onclick=()=>{kind="risparmio";if($("iCat").value!=="Investimenti")$("iCat").value="Investimenti";upd()};
     ["iAmt","iCad","iCov","iVar","iRate","iAnc","iCarry"].forEach(i=>{$(i).oninput=upd;$(i).onchange=upd});upd();
-    if(it&&$("iAddB")){$("iAddB").onclick=()=>openBill(it.id,cur);document.querySelectorAll("[data-bm]").forEach(e=>e.onclick=()=>openBill(it.id,e.dataset.bm))}
+    if(it&&$("iAddB")){$("iAddB").onclick=()=>openBill(it.id,billMonth());document.querySelectorAll("[data-bm]").forEach(e=>e.onclick=()=>openBill(it.id,e.dataset.bm))}
     $("iOk").onclick=()=>{
       const name=$("iName").value.trim(),a=parseNum($("iAmt").value),from=$("iFrom").value;
       const sp=kind==="spesa",cad=sp?+$("iCad").value:1,anchor=sp?($("iAnc").value||from):from;
